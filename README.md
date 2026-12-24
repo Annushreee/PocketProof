@@ -281,7 +281,7 @@ PocketProof is deployed on AWS using a standard reverse-proxy architecture.
 - [ ] HTTPS configuration and production security hardening
 
 ---
-##Screenshots 
+## Screenshots 
 Login page - <img width="1917" height="955" alt="image" src="https://github.com/user-attachments/assets/79b2d7de-8e2d-4084-8780-434cdd4996d8" />
 
 Home page - <img width="1917" height="865" alt="image" src="https://github.com/user-attachments/assets/57a4f7f8-5fe3-4826-bcad-2965c24fcad2" />
