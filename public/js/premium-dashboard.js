@@ -1,674 +1,350 @@
+const LEDGER_STEP = 40;
 
-// =====================================
-// POCKETPROOF PREMIUM DASHBOARD
-// =====================================
+const months = document.getElementById("months");
+const readout = document.getElementById("month-readout");
+const ledgerBody = document.getElementById("ledger-body");
+const ledgerMore = document.getElementById("ledger-more");
+const notesBody = document.getElementById("notes-body");
+const notesMore = document.getElementById("notes-more");
+const reportButton = document.getElementById("generate-expense-report");
+const reportMessage = document.getElementById("report-message");
+const reportHistory = document.getElementById("report-history");
 
-// DOM ELEMENTS
-const totalIncome = document.getElementById("total-income");
-const totalExpenses = document.getElementById("total-expenses");
-const totalSavings = document.getElementById("total-savings");
-
-const ledgerBody = document.getElementById("daily-ledger-body");
-const yearlyBody = document.getElementById("yearly-summary-body");
-const notesBody = document.getElementById("notes-report-body");
-const leaderboardList = document.getElementById("leaderboard-list");
-
-let categoryChart;
 let reportData = null;
 
-// =====================================
-// HELPER FUNCTIONS
-// =====================================
-
-function formatCurrency(amount) {
-    return new Intl.NumberFormat("en-IN", {
-        style: "currency",
-        currency: "INR"
-    }).format(Number(amount) || 0);
+function tableMessage(body, columns, text) {
+    body.replaceChildren(el("tr", {}, el("td", { colspan: columns, class: "muted" }, text)));
 }
 
-function formatDate(dateString) {
-    const date = new Date(dateString);
-    
-    return date.toLocaleDateString("en-IN", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-        timeZone: "UTC"
+function amountCell(amount, className = "num") {
+    return el("td", { class: className }, Number(amount) ? money(amount) : "");
+}
+
+// A user without Premium belongs on the upgrade page
+function handleError(error, showError) {
+    if (error.status === 403) window.location.href = "/premium.html";
+    else showError(error.message);
+}
+
+// ---------- Summary, months and categories ----------
+
+function renderMonths(monthlyData) {
+    if (!monthlyData.length) {
+        months.replaceChildren(el("p", { class: "muted" }, "Months appear once you add income or expenses."));
+        return;
+    }
+
+    const largest = Math.max(...monthlyData.flatMap((item) => [Number(item.income), Number(item.expenses)]), 1);
+
+    const bar = (value, color) => {
+        const node = el("i");
+        node.style.height = `${(Number(value) / largest) * 100}%`;
+        node.style.setProperty("--c", color);
+        return node;
+    };
+
+    const select = (item, button) => {
+        months.querySelectorAll("button").forEach((other) => other.setAttribute("aria-pressed", other === button));
+
+        const saved = Number(item.income) - Number(item.expenses);
+        readout.replaceChildren(
+            el("strong", {}, monthName(item.month)),
+            el("span", {}, `${money(item.income)} in`),
+            el("span", {}, `${money(item.expenses)} out`),
+            el("span", {}, saved >= 0 ? `${money(saved)} saved` : `${money(-saved)} overspent`));
+    };
+
+    const buttons = monthlyData.map((item) => {
+        const button = el("button", {
+            type: "button",
+            "aria-label": `${monthName(item.month)}: ${money(item.income)} in, ${money(item.expenses)} out`
+        },
+            el("span", { class: "plot" },
+                bar(item.income, "var(--peacock-bright)"), bar(item.expenses, "var(--magenta)")),
+            el("span", { class: "name" }, monthName(item.month, "short")));
+
+        for (const type of ["click", "mouseenter", "focus"]) {
+            button.addEventListener(type, () => select(item, button));
+        }
+
+        return button;
     });
-}
 
-function escapeHTML(value) {
-    return String(value ?? "").replace(/[&<>"']/g, char => ({
-        "&": "&amp;",
-        "<": "&lt;",
-        ">": "&gt;",
-        '"': "&quot;",
-        "'": "&#039;"
-    })[char]);
+    months.replaceChildren(...buttons);
+    select(monthlyData.at(-1), buttons.at(-1));
 }
-
-function showTableMessage(element, columns, message) {
-    element.innerHTML = `
-        <tr>
-            <td colspan="${columns}">${escapeHTML(message)}</td>
-        </tr>
-    `;
-}
-
-// =====================================
-// LOAD ANALYTICS
-// =====================================
 
 async function loadAnalytics() {
     try {
-        const response = await fetch("/api/premium/analytics");
+        const { summary, categoryData, monthlyData } = await api("/api/premium/analytics");
 
-        if (response.status === 401) {
-            window.location.href = "/";
-            return;
-        }
+        document.getElementById("savings-label").textContent = summary.savings < 0 ? "You've overspent by" : "You've saved";
+        document.getElementById("total-savings").textContent = money(Math.abs(summary.savings));
+        document.getElementById("total-income").textContent = money(summary.totalIncome);
+        document.getElementById("total-expenses").textContent = money(summary.totalExpenses);
 
-        if (response.status === 403) {
-            alert("Premium membership required.");
-            window.location.href = "/premium.html";
-            return;
-        }
-
-        if (!response.ok) {
-            throw new Error("Unable to load analytics.");
-        }
-
-        const data = await response.json();
-
-        displaySummary(data.summary);
-        displayCategoryChart(data.categoryData);
-
+        renderMonths(monthlyData);
+        document.getElementById("categories").replaceChildren(categoryData.length
+            ? categoryBars(categoryData)
+            : el("p", { class: "muted" }, "Categories appear once you add an expense."));
     } catch (error) {
-        console.error("Analytics error:", error);
-        alert("Unable to load analytics. Please try again.");
+        handleError(error, (text) => {
+            toast(text, true);
+            months.replaceChildren(el("p", { class: "muted" }, "Months didn't load."));
+        });
     }
 }
 
-// =====================================
-// SUMMARY CARDS
-// =====================================
+// ---------- Ledger, year and notes ----------
 
-function displaySummary(summary) {
-    totalIncome.textContent = formatCurrency(summary.totalIncome);
-    totalExpenses.textContent = formatCurrency(summary.totalExpenses);
-    totalSavings.textContent = formatCurrency(summary.savings);
-}
+function groupByDay(ledger) {
+    const days = [];
 
-// =====================================
-// CATEGORY PIE CHART
-// =====================================
+    for (const item of ledger) {
+        const day = isoDay(item.expense_date);
+        if (days.at(-1)?.day !== day) days.push({ day, items: [], income: 0, expense: 0 });
 
-function displayCategoryChart(categoryData) {
-    if (categoryChart) {
-        categoryChart.destroy();
+        const group = days.at(-1);
+        group.items.push(item);
+        group.income += Number(item.income) || 0;
+        group.expense += Number(item.expense) || 0;
     }
 
-    categoryChart = new Chart(
-        document.getElementById("category-chart"),
-        {
-            type: "pie",
+    return days;
+}
 
-            data: {
-                labels: categoryData.map(item => item.category),
+// Adds rows in steps, whole groups at a time, with a button for the rest.
+function renderInSteps(body, moreContainer, groups, toRows) {
+    let shown = 0;
 
-                datasets: [{
-                    data: categoryData.map(item => Number(item.total))
-                }]
-            },
+    const showMore = () => {
+        let added = 0;
 
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-
-                plugins: {
-                    legend: {
-                        position: "bottom"
-                    }
-                }
-            }
+        while (shown < groups.length && added < LEDGER_STEP) {
+            const rows = toRows(groups[shown]);
+            body.append(...rows);
+            added += rows.length;
+            shown += 1;
         }
-    );
+
+        moreContainer.hidden = shown >= groups.length;
+    };
+
+    body.replaceChildren();
+    moreContainer.replaceChildren(el("button", { type: "button", class: "button quiet", onclick: showMore }, "Show more"));
+    showMore();
 }
 
-// =====================================
-// LOAD FINANCIAL REPORTS
-// =====================================
+function renderLedger(ledger) {
+    const income = ledger.reduce((sum, item) => sum + (Number(item.income) || 0), 0);
+    const expense = ledger.reduce((sum, item) => sum + (Number(item.expense) || 0), 0);
+
+    document.getElementById("ledger-savings").textContent = money(income - expense);
+
+    if (!ledger.length) {
+        tableMessage(ledgerBody, 4, "No transactions yet.");
+        return;
+    }
+
+    // The day's row carries its totals, so they aren't repeated below it
+    renderInSteps(ledgerBody, ledgerMore, groupByDay(ledger), (group) => [
+        el("tr", { class: "day-row" },
+            el("td", { colspan: 2 }, longDay(group.day)),
+            amountCell(group.income, "num in"),
+            amountCell(group.expense)),
+        ...group.items.map((item) => el("tr", {},
+            el("td", {}, item.description),
+            el("td", { class: "muted" }, item.category === "Salary" ? "Income" : item.category),
+            amountCell(item.income, "num in"),
+            amountCell(item.expense)))
+    ]);
+}
+
+function renderYear(yearlySummary) {
+    const body = document.getElementById("year-body");
+
+    if (!yearlySummary.length) {
+        tableMessage(body, 4, "Nothing recorded this year.");
+        return;
+    }
+
+    body.replaceChildren(...yearlySummary.map((item) => el("tr", {},
+        el("td", {}, monthName(item.month)),
+        el("td", { class: "num" }, money(item.income)),
+        el("td", { class: "num" }, money(item.expenses)),
+        el("td", { class: "num" }, money(Number(item.income) - Number(item.expenses))))));
+}
+
+function renderNotes(notes) {
+    if (!notes.length) {
+        tableMessage(notesBody, 2, "No notes yet.");
+        return;
+    }
+
+    renderInSteps(notesBody, notesMore, notes, (item) => [
+        el("tr", {}, el("td", {}, item.description), el("td", { class: "num muted" }, longDay(item.expense_date)))
+    ]);
+}
 
 async function loadReports() {
     try {
-        const response = await fetch("/api/premium/reports");
+        reportData = await api("/api/premium/reports");
 
-        if (response.status === 401) {
-            window.location.href = "/";
-            return;
-        }
-
-        if (response.status === 403) {
-            alert("Premium membership required.");
-            window.location.href = "/premium.html";
-            return;
-        }
-
-        if (!response.ok) {
-            throw new Error("Unable to load reports.");
-        }
-
-        reportData = await response.json();
-
-        displayDailyLedger(reportData.ledger);
-        displayYearlySummary(reportData.yearlySummary);
-        displayNotesReport(reportData.notes);
-
+        renderLedger(reportData.ledger);
+        renderYear(reportData.yearlySummary);
+        renderNotes(reportData.notes);
     } catch (error) {
-        console.error("Reports error:", error);
-
-        showTableMessage(ledgerBody, 5, "Unable to load daily ledger.");
-        showTableMessage(yearlyBody, 4, "Unable to load yearly summary.");
-        showTableMessage(notesBody, 2, "Unable to load notes.");
+        handleError(error, (text) => {
+            tableMessage(ledgerBody, 4, text);
+            tableMessage(document.getElementById("year-body"), 4, text);
+            tableMessage(notesBody, 2, text);
+        });
     }
 }
 
-// =====================================
-// DAILY LEDGER
-// =====================================
-
-function displayDailyLedger(ledger) {
-    ledgerBody.innerHTML = "";
-
-    if (!ledger || ledger.length === 0) {
-        showTableMessage(ledgerBody, 5, "No transactions available.");
-        document.getElementById("ledger-total-savings").textContent =
-            formatCurrency(0);
-        return;
-    }
-
-    let dailyIncome = 0;
-    let dailyExpense = 0;
-
-    let totalIncome = 0;
-    let totalExpense = 0;
-
-    let currentDate = null;
-
-    function addSubtotal() {
-        if (currentDate === null) return;
-
-        const row = document.createElement("tr");
-        row.className = "ledger-subtotal";
-
-        row.innerHTML = `
-            <td colspan="3"><strong>Daily Subtotal</strong></td>
-            <td><strong>${formatCurrency(dailyIncome)}</strong></td>
-            <td><strong>${formatCurrency(dailyExpense)}</strong></td>
-        `;
-
-        ledgerBody.appendChild(row);
-    }
-
-    ledger.forEach(item => {
-        const dateKey = String(item.expense_date).slice(0, 10);
-
-        if (currentDate !== dateKey) {
-            addSubtotal();
-
-            currentDate = dateKey;
-            dailyIncome = 0;
-            dailyExpense = 0;
-
-            const dateRow = document.createElement("tr");
-            dateRow.className = "ledger-date";
-
-            dateRow.innerHTML = `
-                <td colspan="5">
-                    <strong>${formatDate(dateKey)}</strong>
-                </td>
-            `;
-
-            ledgerBody.appendChild(dateRow);
-        }
-
-        const income = Number(item.income) || 0;
-        const expense = Number(item.expense) || 0;
-
-        dailyIncome += income;
-        dailyExpense += expense;
-
-        totalIncome += income;
-        totalExpense += expense;
-
-        const row = document.createElement("tr");
-
-        row.innerHTML = `
-            <td>${formatDate(dateKey)}</td>
-            <td>${escapeHTML(item.description)}</td>
-            <td>${escapeHTML(item.category)}</td>
-            <td>${income ? formatCurrency(income) : "-"}</td>
-            <td>${expense ? formatCurrency(expense) : "-"}</td>
-        `;
-
-        ledgerBody.appendChild(row);
-    });
-
-    addSubtotal();
-
-    const savings = totalIncome - totalExpense;
-
-    document.getElementById("ledger-total-savings").textContent =
-        formatCurrency(savings);
-}
-
-// =====================================
-// YEARLY SUMMARY
-// =====================================
-
-function displayYearlySummary(monthlyData) {
-    yearlyBody.innerHTML = "";
-
-    if (!monthlyData || monthlyData.length === 0) {
-        showTableMessage(yearlyBody, 4, "No financial data available this year.");
-        return;
-    }
-
-    monthlyData.forEach(item => {
-        const income = Number(item.income) || 0;
-        const expense = Number(item.expenses) || 0;
-        const savings = income - expense;
-
-        const [year, month] = item.month.split("-").map(Number);
-
-        const monthName = new Date(Date.UTC(year, month - 1, 1))
-            .toLocaleDateString("en-IN", {
-                month: "long",
-                year: "numeric",
-                timeZone: "UTC"
-            });
-
-        const row = document.createElement("tr");
-
-        row.innerHTML = `
-            <td>${monthName}</td>
-            <td>${formatCurrency(income)}</td>
-            <td>${formatCurrency(expense)}</td>
-            <td>${formatCurrency(savings)}</td>
-        `;
-
-        yearlyBody.appendChild(row);
-    });
-}
-
-// =====================================
-// NOTES REPORT
-// =====================================
-
-function displayNotesReport(notes) {
-    notesBody.innerHTML = "";
-
-    if (!notes || notes.length === 0) {
-        showTableMessage(notesBody, 2, "No notes available.");
-        return;
-    }
-
-    notes.forEach(item => {
-        const row = document.createElement("tr");
-
-        row.innerHTML = `
-            <td>${formatDate(String(item.expense_date).slice(0, 10))}</td>
-            <td>${escapeHTML(item.description)}</td>
-        `;
-
-        notesBody.appendChild(row);
-    });
-}
-
-// =====================================
-// MONTHLY SPENDING LEADERBOARD
-// =====================================
+// ---------- Leaderboard ----------
 
 async function loadLeaderboard() {
+    const board = document.getElementById("leaderboard");
+
     try {
-        const response = await fetch("/api/premium/leaderboard");
+        const [{ leaderboard }, user] = await Promise.all([api("/api/premium/leaderboard"), userReady]);
 
-        if (response.status === 401) {
-            window.location.href = "/";
-            return;
-        }
-
-        if (response.status === 403) {
-            showTableMessage(
-                leaderboardList,
-                3,
-                "Premium membership required."
-            );
-            return;
-        }
-
-        if (!response.ok) {
-            throw new Error("Unable to load leaderboard.");
-        }
-
-        const data = await response.json();
-        const leaderboard = data.leaderboard;
-
-        leaderboardList.innerHTML = "";
-
-        if (!leaderboard || leaderboard.length === 0) {
-            showTableMessage(
-                leaderboardList,
-                3,
-                "No spending data available this month."
-            );
-            return;
-        }
-
-        leaderboard.forEach(user => {
-            const row = document.createElement("tr");
-
-            const rankCell = document.createElement("td");
-            rankCell.textContent = user.user_rank;
-
-            const usernameCell = document.createElement("td");
-            usernameCell.textContent = user.username;
-
-            const spendingCell = document.createElement("td");
-            spendingCell.textContent = formatCurrency(user.total_spending);
-
-            row.append(rankCell, usernameCell, spendingCell);
-
-            leaderboardList.appendChild(row);
-        });
-
+        board.replaceChildren(leaderboard.length
+            ? el("ol", { class: "board" }, ...leaderboard.map((row) =>
+                el("li", { class: row.username === user.username ? "you" : null },
+                    el("b", {}, String(row.user_rank)),
+                    el("span", {}, row.username),
+                    el("strong", { class: "num" }, money(row.total_spending)))))
+            : el("p", { class: "muted" }, "No one has recorded an expense this month."));
     } catch (error) {
-        console.error("Leaderboard error:", error);
-
-        showTableMessage(
-            leaderboardList,
-            3,
-            "Unable to load leaderboard."
-        );
+        board.replaceChildren(el("p", { class: "muted" }, error.message));
     }
 }
 
-// =====================================
-// DOWNLOAD REPORT AS CSV
-// =====================================
+// ---------- CSV of everything on this page ----------
+
+function csvCell(value) {
+    let text = String(value ?? "");
+
+    // Stop spreadsheets from running text that looks like a formula.
+    // Plain numbers are safe, including negative savings.
+    if (/^[=+\-@\t\r]/.test(text) && !/^-?\d+(\.\d+)?$/.test(text)) text = `'${text}`;
+
+    return `"${text.replace(/"/g, '""')}"`;
+}
 
 function downloadReports() {
     if (!reportData) {
-        alert("Reports are still loading. Please try again.");
+        toast("Your reports are still loading. Try again in a moment.", true);
         return;
     }
 
     const rows = [
         ["DAILY LEDGER"],
-        ["Date", "Description", "Category", "Income", "Expense"]
+        ["Date", "Description", "Category", "Income", "Expense"],
+        ...reportData.ledger.map((item) => [
+            isoDay(item.expense_date), item.description, item.category, item.income, item.expense
+        ]),
+        [],
+        ["YEARLY SUMMARY"],
+        ["Month", "Income", "Expense", "Savings"],
+        ...reportData.yearlySummary.map((item) => [
+            item.month, Number(item.income), Number(item.expenses), (Number(item.income) - Number(item.expenses)).toFixed(2)
+        ]),
+        [],
+        ["NOTES REPORT"],
+        ["Date", "Notes"],
+        ...reportData.notes.map((item) => [isoDay(item.expense_date), item.description])
     ];
 
-    reportData.ledger.forEach(item => {
-        rows.push([
-            String(item.expense_date).slice(0, 10),
-            item.description,
-            item.category,
-            item.income,
-            item.expense
-        ]);
-    });
+    const csv = rows.map((row) => row.map(csvCell).join(",")).join("\r\n");
+    const url = URL.createObjectURL(new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" }));
+    const link = el("a", { href: url, download: "PocketProof-Financial-Report.csv" });
 
-    rows.push([]);
-    rows.push(["YEARLY SUMMARY"]);
-    rows.push(["Month", "Income", "Expense", "Savings"]);
-
-    reportData.yearlySummary.forEach(item => {
-        const income = Number(item.income) || 0;
-        const expense = Number(item.expenses) || 0;
-
-        rows.push([
-            item.month,
-            income,
-            expense,
-            income - expense
-        ]);
-    });
-
-    rows.push([]);
-    rows.push(["NOTES REPORT"]);
-    rows.push(["Date", "Notes"]);
-
-    reportData.notes.forEach(item => {
-        rows.push([
-            String(item.expense_date).slice(0, 10),
-            item.description
-        ]);
-    });
-
-    const csvContent = rows.map(row =>
-        row.map(value => {
-            let text = String(value ?? "");
-
-            // Prevent spreadsheet formula injection.
-            if (/^[=+\-@\t\r]/.test(text)) {
-                text = "'" + text;
-            }
-
-            return `"${text.replace(/"/g, '""')}"`;
-        }).join(",")
-    ).join("\r\n");
-
-    const blob = new Blob(
-        ["\uFEFF" + csvContent],
-        { type: "text/csv;charset=utf-8;" }
-    );
-
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-
-    link.href = url;
-    link.download = "PocketProof-Financial-Report.csv";
-
-    document.body.appendChild(link);
+    document.body.append(link);
     link.click();
     link.remove();
-
     URL.revokeObjectURL(url);
 }
 
-// =====================================
-// LOGOUT
-// =====================================
+document.getElementById("download-report").addEventListener("click", downloadReports);
 
-const logoutButton = document.getElementById("logout-button");
+// ---------- Expense reports stored in S3 ----------
 
-if (logoutButton) {
-    logoutButton.addEventListener("click", async () => {
-        try {
-            await fetch("/api/logout", {
-                method: "POST"
-            });
+function openDownload(url) {
+    const link = el("a", { href: url, target: "_blank", rel: "noopener noreferrer" });
 
-            window.location.href = "/";
-        } catch (error) {
-            console.error("Logout error:", error);
+    document.body.append(link);
+    link.click();
+    link.remove();
+}
+
+async function loadReportHistory() {
+    try {
+        const { reports } = await api("/api/reports/history", { signIn: false });
+
+        if (!reports?.length) {
+            tableMessage(reportHistory, 2, "Reports you generate are kept here.");
+            return;
         }
+
+        reportHistory.replaceChildren(...reports.map((report) => el("tr", {},
+            el("td", {}, new Date(report.createdAt).toLocaleString("en-IN", { dateStyle: "long", timeStyle: "short" })),
+            el("td", { class: "num" }, el("button", {
+                type: "button",
+                class: "text-button",
+                "aria-label": `Download ${report.fileName}`,
+                onclick: () => openDownload(report.downloadUrl)
+            }, "Download")))));
+    } catch (error) {
+        tableMessage(reportHistory, 2, error.message);
+    }
+}
+
+reportButton.addEventListener("click", async () => {
+    reportButton.disabled = true;
+    showMessage(reportMessage, "Generating your report...");
+
+    try {
+        const report = await api("/api/reports/generate", { method: "POST", signIn: false });
+
+        showMessage(reportMessage, `Report ready with ${report.totalExpenses} expenses.`);
+        openDownload(report.downloadUrl);
+        await loadReportHistory();
+    } catch (error) {
+        showMessage(reportMessage, error.message, true);
+    } finally {
+        reportButton.disabled = false;
+    }
+});
+
+// ---------- Tabs ----------
+
+const tabs = [...document.querySelectorAll("[role=tab]")];
+
+function selectTab(tab) {
+    for (const other of tabs) {
+        const selected = other === tab;
+        other.setAttribute("aria-selected", selected);
+        other.tabIndex = selected ? 0 : -1;
+        document.getElementById(other.getAttribute("aria-controls")).hidden = !selected;
+    }
+}
+
+tabs.forEach((tab, index) => {
+    tab.addEventListener("click", () => selectTab(tab));
+    tab.addEventListener("keydown", (event) => {
+        const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+        if (!step) return;
+
+        const next = tabs[(index + step + tabs.length) % tabs.length];
+        selectTab(next);
+        next.focus();
     });
-}
-
-// =====================================
-// DOWNLOAD BUTTON EVENT
-// =====================================
-
-const downloadButton = document.getElementById("download-report");
-
-if (downloadButton) {
-    downloadButton.addEventListener("click", downloadReports);
-}
-
-// =====================================
-// INITIALIZE DASHBOARD
-// =====================================
+});
 
 loadAnalytics();
 loadReports();
 loadLeaderboard();
-
-
-// =====================================
-// AWS S3 EXPENSE REPORT DOWNLOAD
-// =====================================
-
-const generateExpenseReportButton = document.getElementById(
-    "generate-expense-report"
-);
-
-const reportMessage = document.getElementById("report-message");
-const expenseReportHistory = document.getElementById(
-    "expense-report-history"
-);
-
-// Display status messages
-function showExpenseReportMessage(message, isError = false) {
-    reportMessage.textContent = message;
-    reportMessage.style.color = isError ? "#dc2626" : "#15803d";
-}
-
-// Download file using S3 URL
-function downloadS3File(url) {
-    const link = document.createElement("a");
-
-    link.href = url;
-    link.target = "_blank";
-    link.rel = "noopener noreferrer";
-
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-}
-
-// Generate a new expense report
-async function generateExpenseReport() {
-    try {
-        generateExpenseReportButton.disabled = true;
-        generateExpenseReportButton.textContent = "Generating...";
-
-        showExpenseReportMessage("Generating your expense report...");
-
-        const response = await fetch("/api/reports/generate", {
-            method: "POST",
-            credentials: "include"
-        });
-
-        const data = await response.json();
-
-        if (response.status === 401) {
-            showExpenseReportMessage(
-                data.message || "Premium membership required.",
-                true
-            );
-            return;
-        }
-
-        if (!response.ok) {
-            throw new Error(data.message || "Unable to generate report.");
-        }
-
-        showExpenseReportMessage(
-            `Report generated successfully! ${data.totalExpenses} expenses included.`
-        );
-
-        // Download the generated S3 file
-        downloadS3File(data.downloadUrl);
-
-        // Refresh previous reports
-        await loadExpenseReportHistory();
-
-    } catch (error) {
-        console.error("Expense report generation error:", error);
-
-        showExpenseReportMessage(
-            error.message || "Unable to generate expense report.",
-            true
-        );
-
-    } finally {
-        generateExpenseReportButton.disabled = false;
-        generateExpenseReportButton.textContent = "↓ Download Expense Report";
-    }
-}
-
-// Load previously generated reports
-async function loadExpenseReportHistory() {
-    try {
-        const response = await fetch("/api/reports/history", {
-            credentials: "include"
-        });
-
-        const data = await response.json();
-
-        if (!response.ok) {
-            throw new Error(data.message || "Unable to load report history.");
-        }
-
-        expenseReportHistory.innerHTML = "";
-
-        if (!data.reports || data.reports.length === 0) {
-            showTableMessage(
-                expenseReportHistory,
-                3,
-                "No previous expense reports found."
-            );
-            return;
-        }
-
-        data.reports.forEach(report => {
-            const row = document.createElement("tr");
-
-            const fileCell = document.createElement("td");
-            fileCell.textContent = report.fileName;
-
-            const dateCell = document.createElement("td");
-            dateCell.textContent = new Date(report.createdAt)
-                .toLocaleString("en-IN");
-
-            const downloadCell = document.createElement("td");
-
-            const downloadButton = document.createElement("button");
-            downloadButton.type = "button";
-            downloadButton.textContent = "Download";
-            downloadButton.className = "download-report-button";
-
-            downloadButton.addEventListener("click", () => {
-                downloadS3File(report.downloadUrl);
-            });
-
-            downloadCell.appendChild(downloadButton);
-
-            row.append(fileCell, dateCell, downloadCell);
-
-            expenseReportHistory.appendChild(row);
-        });
-
-    } catch (error) {
-        console.error("Expense report history error:", error);
-
-        showTableMessage(
-            expenseReportHistory,
-            3,
-            "Unable to load previous reports."
-        );
-    }
-}
-
-// Generate report button
-if (generateExpenseReportButton) {
-    generateExpenseReportButton.addEventListener(
-        "click",
-        generateExpenseReport
-    );
-}
-
-// Load report history when dashboard opens
-loadExpenseReportHistory();
+loadReportHistory();

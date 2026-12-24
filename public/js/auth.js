@@ -1,151 +1,84 @@
-
-const registerSection = document.getElementById("register-section");
-const loginSection = document.getElementById("login-section");
-const forgotSection = document.getElementById("forgot-section");
-
-const registerForm = document.getElementById("register-form");
-const loginForm = document.getElementById("login-form");
-const forgotForm = document.getElementById("forgot-form");
-
+const sections = {
+    register: document.getElementById("register-section"),
+    login: document.getElementById("login-section"),
+    forgot: document.getElementById("forgot-section")
+};
 const message = document.getElementById("message");
 
-// Show success or error messages
-function showMessage(text, isError = false) {
-    message.textContent = text;
-    message.style.color = isError ? "red" : "green";
-    message.hidden = false;
+function showSection(name) {
+    for (const [key, section] of Object.entries(sections)) {
+        section.hidden = key !== name;
+    }
+
+    showMessage(message, "");
 }
 
-function hideMessage() {
-    message.textContent = "";
-    message.hidden = true;
+document.querySelectorAll("[data-show]").forEach((button) => {
+    button.addEventListener("click", () => {
+        showSection(button.dataset.show);
+        sections[button.dataset.show].querySelector("input").focus();
+    });
+});
+
+// Runs a form's request with its button disabled and errors shown below it.
+function handleForm(id, send) {
+    const form = document.getElementById(id);
+    const button = form.querySelector("[type=submit]");
+
+    form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        showMessage(message, "");
+        button.disabled = true;
+
+        try {
+            await send(form);
+        } catch (error) {
+            showMessage(message, error.message, true);
+        } finally {
+            button.disabled = false;
+        }
+    });
 }
 
-// Switch between forms
-function showSection(section) {
-    registerSection.hidden = section !== "register";
-    loginSection.hidden = section !== "login";
-    forgotSection.hidden = section !== "forgot";
-
-    hideMessage();
-}
-
-document.getElementById("show-login").addEventListener("click", () => {
-    showSection("login");
-});
-
-document.getElementById("show-register").addEventListener("click", () => {
-    showSection("register");
-});
-
-document.getElementById("forgot-password").addEventListener("click", () => {
-    showSection("forgot");
-});
-
-document.getElementById("back-to-login").addEventListener("click", () => {
-    showSection("login");
-});
-
-// SIGNUP
-registerForm.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    hideMessage();
-
-    const username = document.getElementById("username").value.trim();
-    const email = document.getElementById("register-email").value.trim();
-    const password = document.getElementById("register-password").value;
-    const confirmPassword = document.getElementById("confirm-password").value;
+handleForm("register-form", async (form) => {
+    const password = form.password.value;
+    const confirmPassword = form.confirmPassword.value;
 
     if (password !== confirmPassword) {
-        showMessage("Passwords do not match.", true);
-        return;
+        throw new Error("Passwords do not match.");
     }
 
-    try {
-        const response = await fetch("/api/register", {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json"
-            },
-            body: JSON.stringify({
-                username,
-                email,
-                password,
-                confirmPassword
-            })
-        });
-
-        const result = await response.json();
-
-        if (!response.ok) {
-            showMessage(result.message || "Signup failed.", true);
-            return;
+    const result = await api("/api/register", {
+        method: "POST",
+        signIn: false,
+        body: {
+            username: form.username.value.trim(),
+            email: form.email.value.trim(),
+            password,
+            confirmPassword
         }
+    });
 
-        window.location.href = result.redirect || "/home.html";
-
-    } catch (error) {
-        showMessage("Cannot connect to the server. Please try again.", true);
-    }
+    window.location.href = result.redirect || "/home.html";
 });
 
-// LOGIN
-loginForm.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    hideMessage();
+handleForm("login-form", async (form) => {
+    const result = await api("/api/login", {
+        method: "POST",
+        signIn: false,
+        body: { email: form.email.value.trim(), password: form.password.value }
+    });
 
-    const email = document.getElementById("login-email").value.trim();
-    const password = document.getElementById("login-password").value;
-
-    try {
-        const response = await fetch("/api/login", {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json"
-            },
-            body: JSON.stringify({
-                email,
-                password
-            })
-        });
-
-        const result = await response.json();
-
-        if (!response.ok) {
-            showMessage(result.message || "Login failed.", true);
-            return;
-        }
-
-        window.location.href = result.redirect || "/home.html";
-
-    } catch (error) {
-        showMessage("Cannot connect to the server. Please try again.", true);
-    }
+    window.location.href = result.redirect || "/home.html";
 });
 
-// FORGOT PASSWORD
-forgotForm.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    hideMessage();
+handleForm("forgot-form", async (form) => {
+    const result = await api("/password/forgotpassword", {
+        method: "POST",
+        signIn: false,
+        body: { email: form.email.value.trim() }
+    });
 
-    const email = document.getElementById("forgot-email").value.trim();
-
-    try {
-        const response = await axios.post("/password/forgotpassword", {
-            email
-        });
-
-        showMessage(
-            response.data.message || "Email sent successfully!"
-        );
-
-        forgotForm.reset();
-
-    } catch (error) {
-        showMessage(
-            error.response?.data?.message ||
-            "Unable to send email. Please try again.",
-            true
-        );
-    }
+    form.reset();
+    showMessage(message, result.message || "Email sent. Check your inbox.");
 });

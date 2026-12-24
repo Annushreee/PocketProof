@@ -1,85 +1,56 @@
+const SOURCES = ["Monthly salary", "Bonus", "Freelance income", "Other income"];
 
-// =========================
-// INCOME FORM
-// =========================
+const form = document.getElementById("income-form");
+const amountInput = document.getElementById("income-amount");
+const descriptionInput = document.getElementById("income-description");
+const dateInput = document.getElementById("income-date");
+const button = document.getElementById("income-button");
 
-const incomeForm = document.getElementById("income-form");
-const incomeAmount = document.getElementById("income-amount");
-const incomeSource = document.getElementById("income-source");
-const incomeDescription = document.getElementById("income-description");
-const incomeDate = document.getElementById("income-date");
-const incomeMessage = document.getElementById("income-message");
-const logoutButton = document.getElementById("logout-button");
+document.getElementById("income-sources").append(...choices("source", SOURCES));
+dateInput.value = today();
 
-// Set today's date
-incomeDate.value = new Date().toLocaleDateString("en-CA");
-
-// Display message
-function showIncomeMessage(message, isError = false) {
-    incomeMessage.textContent = message;
-    incomeMessage.hidden = false;
-    incomeMessage.style.color = isError ? "#dc2626" : "#16a34a";
+// Keep the slip in step with the form
+function updateSlip() {
+    document.getElementById("slip-amount").textContent = money(amountInput.value);
+    document.getElementById("slip-source").textContent = form.source.value || "Not chosen";
+    document.getElementById("slip-description").textContent = descriptionInput.value.trim() || "Not added";
+    document.getElementById("slip-date").textContent = dateInput.value ? longDay(dateInput.value) : "Not set";
 }
 
-// Add income
-incomeForm.addEventListener("submit", async (event) => {
+form.addEventListener("input", updateSlip);
+updateSlip();
+
+form.addEventListener("submit", async (event) => {
     event.preventDefault();
 
-    const amount = Number(incomeAmount.value);
+    const amount = Number(amountInput.value);
 
     if (!Number.isFinite(amount) || amount <= 0) {
-        showIncomeMessage("Please enter a valid amount.", true);
+        toast("Enter an amount above zero.", true);
         return;
     }
 
-    const incomeData = {
-        amount,
-        description: incomeDescription.value.trim(),
-        category: "Salary",
-        subcategory: incomeSource.value,
-        expense_date: incomeDate.value
-    };
+    button.disabled = true;
 
     try {
-        const response = await fetch("/api/expenses", {
+        await api("/api/expenses", {
             method: "POST",
-            headers: {
-                "Content-Type": "application/json"
-            },
-            body: JSON.stringify(incomeData)
+            body: {
+                amount,
+                description: descriptionInput.value.trim(),
+                category: "Salary",
+                subcategory: form.source.value,
+                expense_date: dateInput.value
+            }
         });
 
-        const data = await response.json();
-
-        if (response.status === 401) {
-            window.location.href = "/";
-            return;
-        }
-
-        if (!response.ok) {
-            throw new Error(data.message || "Unable to add income.");
-        }
-
-        showIncomeMessage("Income added successfully!");
-
-        incomeForm.reset();
-        incomeDate.value = new Date().toLocaleDateString("en-CA");
-
+        toast(`${money(amount)} income added`);
+        form.reset();
+        dateInput.value = today();
+        updateSlip();
     } catch (error) {
-        console.error("Add income error:", error);
-        showIncomeMessage(error.message, true);
-    }
-});
-
-// Logout
-logoutButton.addEventListener("click", async () => {
-    try {
-        await fetch("/api/logout", {
-            method: "POST"
-        });
-
-        window.location.href = "/";
-    } catch (error) {
-        console.error("Logout error:", error);
+        toast(error.message, true);
+    } finally {
+        button.disabled = false;
     }
 });

@@ -1,265 +1,105 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Premium Dashboard | PocketProof</title>
+    <title>Insights | PocketProof</title>
+    <link rel="icon" href="/img/logo.svg">
     <link rel="stylesheet" href="/css/style.css">
 </head>
-<body>
+<body data-page="insights">
 
-    <!-- NAVIGATION -->
-    <nav class="dashboard-nav">
-        <a href="/expenses.html" class="dashboard-brand">
-            <span class="logo-icon">₹</span>
-            <span>PocketProof</span>
-        </a>
+    <div class="app">
+        <main class="page">
+            <header class="page-head"><h1>Insights</h1></header>
 
-        <div class="nav-right">
-            <span class="membership-badge">★ Premium Member</span>
-            <a href="/expenses.html">Expenses</a>
-            <button type="button" id="logout-button" class="logout-button">
-                Logout
-            </button>
-        </div>
-    </nav>
+            <section class="note">
+                <p id="savings-label">You've saved</p>
+                <div class="figure" id="total-savings">₹0</div>
+                <dl class="split">
+                    <div><dt>Income</dt><dd id="total-income">₹0</dd></div>
+                    <div><dt>Expenses</dt><dd id="total-expenses">₹0</dd></div>
+                </dl>
+            </section>
 
-    <main class="analytics-container">
-
-        <!-- HEADER -->
-        <header class="analytics-header">
-            <div>
-                <p>POCKETPROOF PREMIUM</p>
-                <h1>Financial Analytics</h1>
-                <span>Understand your spending and manage your money better.</span>
-            </div>
-        </header>
-
-        <!-- SUMMARY CARDS -->
-        <section class="summary-cards">
-
-            <div class="summary-card">
-                <h3>Total Income</h3>
-                <h2 id="total-income">₹0.00</h2>
+            <div class="columns">
+                <section>
+                    <div class="section-head">
+                        <h2>Month by month</h2>
+                        <div class="legend">
+                            <span><i style="--c: var(--peacock-bright)"></i>Income</span>
+                            <span><i style="--c: var(--magenta)"></i>Expenses</span>
+                        </div>
+                    </div>
+                    <div class="months" id="months"></div>
+                    <div class="readout" id="month-readout" aria-live="polite"></div>
+                </section>
+                <section>
+                    <div class="section-head"><h2>Where it goes</h2></div>
+                    <div id="categories"></div>
+                </section>
             </div>
 
-            <div class="summary-card">
-                <h3>Total Expenses</h3>
-                <h2 id="total-expenses">₹0.00</h2>
+            <div class="tabs" role="tablist" aria-label="Reports">
+                <button type="button" role="tab" id="tab-ledger" aria-controls="panel-ledger" aria-selected="true">Daily ledger</button>
+                <button type="button" role="tab" id="tab-year" aria-controls="panel-year" aria-selected="false" tabindex="-1">This year</button>
+                <button type="button" role="tab" id="tab-notes" aria-controls="panel-notes" aria-selected="false" tabindex="-1">Notes</button>
+                <button type="button" role="tab" id="tab-board" aria-controls="panel-board" aria-selected="false" tabindex="-1">Leaderboard</button>
+                <button type="button" role="tab" id="tab-export" aria-controls="panel-export" aria-selected="false" tabindex="-1">Downloads</button>
             </div>
 
-            <div class="summary-card">
-                <h3>Total Savings</h3>
-                <h2 id="total-savings">₹0.00</h2>
-            </div>
+            <section id="panel-ledger" role="tabpanel" aria-labelledby="tab-ledger">
+                <table class="stack">
+                    <thead><tr><th>Description</th><th>Category</th><th class="num">In</th><th class="num">Out</th></tr></thead>
+                    <tbody id="ledger-body"><tr><td colspan="4">Loading...</td></tr></tbody>
+                    <tfoot><tr><td colspan="3">Total savings</td><td class="num" id="ledger-savings"></td></tr></tfoot>
+                </table>
+                <div class="more" id="ledger-more" hidden></div>
+            </section>
 
-        </section>
-
-        <!-- CATEGORY PIE CHART -->
-        <section class="analytics-grid">
-
-            <div class="analytics-card">
-                <h2>Category-wise Expenses</h2>
-                <div class="chart-container">
-                    <canvas id="category-chart"></canvas>
+            <section id="panel-year" role="tabpanel" aria-labelledby="tab-year" hidden>
+                <div class="scroll">
+                    <table>
+                        <thead><tr><th>Month</th><th class="num">Income</th><th class="num">Expenses</th><th class="num">Savings</th></tr></thead>
+                        <tbody id="year-body"><tr><td colspan="4">Loading...</td></tr></tbody>
+                    </table>
                 </div>
-            </div>
+            </section>
 
-        </section>
+            <section id="panel-notes" role="tabpanel" aria-labelledby="tab-notes" hidden>
+                <table class="stack">
+                    <thead><tr><th>Description</th><th class="num">Date</th></tr></thead>
+                    <tbody id="notes-body"><tr><td colspan="2">Loading...</td></tr></tbody>
+                </table>
+                <div class="more" id="notes-more" hidden></div>
+            </section>
 
+            <section id="panel-board" role="tabpanel" aria-labelledby="tab-board" hidden>
+                <p class="muted">Premium members ranked by what they've spent this month, highest first.</p>
+                <div id="leaderboard"></div>
+            </section>
 
-<!-- EXPENSE REPORT DOWNLOAD -->
-<section class="report-card expense-download-card">
-
-    <div class="report-heading">
-        <div>
-            <h2>Expense Reports</h2>
-            <p>Download all your expenses securely from AWS S3.</p>
-        </div>
+            <section id="panel-export" role="tabpanel" aria-labelledby="tab-export" hidden>
+                <div class="export">
+                    <div class="panel">
+                        <h2>Everything on this page</h2>
+                        <p>One CSV with the ledger, this year's months and notes.</p>
+                        <button type="button" class="button" id="download-report"><i data-icon="download"></i>Download CSV</button>
+                    </div>
+                    <div class="panel">
+                        <h2>Expense report</h2>
+                        <p>All your expenses as a CSV, saved so you can download it again.</p>
+                        <button type="button" class="button" id="generate-expense-report"><i data-icon="download"></i>Generate report</button>
+                    </div>
+                </div>
+                <p id="report-message" class="message" role="status" hidden></p>
+                <h2>Saved reports</h2>
+                <table><tbody id="report-history"><tr><td>Loading...</td></tr></tbody></table>
+            </section>
+        </main>
     </div>
 
-    <div class="expense-download-content">
-        <div>
-            <h3>Your expense data, anytime.</h3>
-            <p>Generate a CSV file containing all your expenses.</p>
-        </div>
-
-        <button
-            type="button"
-            id="generate-expense-report"
-            class="download-report-button">
-            ↓ Download Expense Report
-        </button>
-    </div>
-
-    <p id="report-message" role="status"></p>
-
-    <div class="report-history">
-        <h3>Previously Generated Reports</h3>
-
-        <div class="table-responsive">
-            <table class="report-table">
-                <thead>
-                    <tr>
-                        <th>File Name</th>
-                        <th>Generated On</th>
-                        <th>Download</th>
-                    </tr>
-                </thead>
-
-                <tbody id="expense-report-history">
-                    <tr>
-                        <td colspan="3">Loading reports...</td>
-                    </tr>
-                </tbody>
-            </table>
-        </div>
-    </div>
-
-</section>
-
-
-        <!-- DAILY LEDGER -->
-        <section class="report-card">
-
-            <div class="report-heading">
-                <div>
-                    <h2>Daily Ledger</h2>
-                    <p>Your date-wise income and expense transactions.</p>
-                </div>
-            </div>
-
-            <div class="table-responsive">
-                <table class="report-table">
-                    <thead>
-                        <tr>
-                            <th>Date</th>
-                            <th>Description</th>
-                            <th>Category</th>
-                            <th>Income</th>
-                            <th>Expense</th>
-                        </tr>
-                    </thead>
-
-                    <tbody id="daily-ledger-body">
-                        <tr>
-                            <td colspan="5">Loading daily ledger...</td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
-
-            <div class="report-total">
-                <span>Total Savings</span>
-                <strong id="ledger-total-savings">₹0.00</strong>
-            </div>
-
-        </section>
-
-        <!-- YEARLY SUMMARY -->
-        <section class="report-card">
-
-            <div class="report-heading">
-                <div>
-                    <h2>Yearly Summary</h2>
-                    <p>Monthly breakdown of your financial activity.</p>
-                </div>
-            </div>
-
-            <div class="table-responsive">
-                <table class="report-table">
-                    <thead>
-                        <tr>
-                            <th>Month</th>
-                            <th>Income</th>
-                            <th>Expense</th>
-                            <th>Savings</th>
-                        </tr>
-                    </thead>
-
-                    <tbody id="yearly-summary-body">
-                        <tr>
-                            <td colspan="4">Loading yearly summary...</td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
-
-        </section>
-
-        <!-- NOTES REPORT -->
-        <section class="report-card">
-
-            <div class="report-heading">
-                <div>
-                    <h2>Notes Report</h2>
-                    <p>Your transaction descriptions arranged date-wise.</p>
-                </div>
-            </div>
-
-            <div class="table-responsive">
-                <table class="report-table">
-                    <thead>
-                        <tr>
-                            <th>Date</th>
-                            <th>Notes / Description</th>
-                        </tr>
-                    </thead>
-
-                    <tbody id="notes-report-body">
-                        <tr>
-                            <td colspan="2">Loading notes...</td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
-
-        </section>
-
-        <!-- LEADERBOARD -->
-        <section class="leaderboard-card">
-
-            <h2>Monthly Spending Leaderboard</h2>
-            <p>Users ranked by highest monthly expenses.</p>
-
-            <div class="table-responsive">
-                <table>
-                    <thead>
-                        <tr>
-                            <th>Rank</th>
-                            <th>Username</th>
-                            <th>Total Spending</th>
-                        </tr>
-                    </thead>
-
-                    <tbody id="leaderboard-list">
-                        <tr>
-                            <td colspan="3">Loading leaderboard...</td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
-
-        </section>
-
-    </main>
-
-    <!-- FLOATING DOWNLOAD BUTTON -->
-    <button
-        type="button"
-        id="download-report"
-        class="download-report-button"
-        title="Download financial reports"
-        aria-label="Download financial reports">
-        ↓
-    </button>
-
-    <!-- CHART.JS -->
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-
-    <!-- DASHBOARD JAVASCRIPT -->
+    <script src="/js/app.js"></script>
     <script src="/js/premium-dashboard.js"></script>
-
 </body>
 </html>

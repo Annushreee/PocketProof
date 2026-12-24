@@ -1,134 +1,91 @@
-
-const premiumForm = document.getElementById("premium-form");
+const form = document.getElementById("premium-form");
 const phoneInput = document.getElementById("customer-phone");
-const premiumButton = document.getElementById("premium-button");
-const premiumMessage = document.getElementById("premium-message");
+const button = document.getElementById("premium-button");
+const message = document.getElementById("premium-message");
+const openInsights = document.getElementById("open-insights");
 
-const cashfree = Cashfree({
-    mode: "sandbox"
-});
+const BUY_LABEL = button.textContent;
 
-// =========================
-// VERIFY PAYMENT AFTER RETURN
-// =========================
+function showActive(text) {
+    form.hidden = true;
+    openInsights.hidden = false;
+    showMessage(message, text);
+}
+
+// ---------- Returning from Cashfree ----------
 
 async function verifyPayment(orderId) {
+    form.hidden = true;
+    showMessage(message, "Checking your payment...");
+
     try {
-        premiumMessage.textContent = "Verifying your payment...";
-        
-        const response = await fetch("/api/premium/verify-payment", {
+        const { status } = await api("/api/premium/verify-payment", {
             method: "POST",
-            headers: {
-                "Content-Type": "application/json"
-            },
-            body: JSON.stringify({ orderId })
+            body: { orderId }
         });
 
-        const data = await response.json();
-
-        if (!response.ok) {
-            throw new Error(data.message || "Payment verification failed.");
+        if (status === "SUCCESSFUL") {
+            showActive("Payment received. Premium is active.");
+            return;
         }
 
-        if (data.status === "SUCCESSFUL") {
-            alert("Transaction successful!");
-            premiumMessage.textContent =
-                "Premium Membership activated successfully!";
-            premiumButton.textContent = "Premium Activated";
-            premiumButton.disabled = true;
-
-        } else if (data.status === "FAILED") {
-            alert("TRANSACTION FAILED");
-            premiumMessage.textContent = "Your payment was unsuccessful.";
-            premiumButton.disabled = false;
-            premiumButton.textContent = "Buy Premium Membership – ₹99";
-
-        } else {
-            premiumMessage.textContent =
-                "Payment is still pending. Please check again shortly.";
-            premiumButton.disabled = false;
-            premiumButton.textContent = "Buy Premium Membership – ₹99";
-        }
-
+        form.hidden = false;
+        showMessage(message, status === "FAILED"
+            ? "The payment didn't go through. You can try again."
+            : "The payment is still pending. Check back in a few minutes before paying again.", status === "FAILED");
     } catch (error) {
-        console.error("Verification error:", error);
-        premiumMessage.textContent = error.message;
-        premiumButton.disabled = false;
-        premiumButton.textContent = "Buy Premium Membership – ₹99";
+        form.hidden = false;
+        showMessage(message, error.message, true);
     }
 }
 
-// =========================
-// CHECK CASHFREE RETURN
-// =========================
+const params = new URLSearchParams(window.location.search);
+const returnedOrderId = params.get("order_id");
 
-const urlParams = new URLSearchParams(window.location.search);
-const returnedOrderId = urlParams.get("order_id");
-const paymentReturned = urlParams.get("payment_return");
-
-if (returnedOrderId && paymentReturned === "1") {
-    premiumForm.style.display = "none";
+if (returnedOrderId && params.get("payment_return") === "1") {
     verifyPayment(returnedOrderId);
-
-    // Remove payment parameters from browser URL
-    window.history.replaceState(
-        {},
-        document.title,
-        window.location.pathname
-    );
+    window.history.replaceState({}, document.title, window.location.pathname);
+} else {
+    userReady.then((user) => {
+        if (user.is_premium) showActive("You already have Premium.");
+    }).catch(() => {});
 }
 
-// =========================
-// CREATE ORDER AND OPEN CHECKOUT
-// =========================
+// ---------- Paying ----------
 
-premiumForm.addEventListener("submit", async (event) => {
+form.addEventListener("submit", async (event) => {
     event.preventDefault();
 
     const customerPhone = phoneInput.value.trim();
 
     if (!/^[6-9]\d{9}$/.test(customerPhone)) {
-        premiumMessage.textContent =
-            "Enter a valid 10-digit mobile number.";
+        showMessage(message, "Enter a valid 10-digit mobile number.", true);
         return;
     }
 
-    try {
-        premiumButton.disabled = true;
-        premiumButton.textContent = "Creating payment...";
-        premiumMessage.textContent = "";
+    if (typeof Cashfree === "undefined") {
+        showMessage(message, "The payment window didn't load. Refresh the page and try again.", true);
+        return;
+    }
 
-        const response = await fetch("/api/premium/create-order", {
+    button.disabled = true;
+    button.textContent = "Opening payment...";
+    showMessage(message, "");
+
+    try {
+        const order = await api("/api/premium/create-order", {
             method: "POST",
-            headers: {
-                "Content-Type": "application/json"
-            },
-            body: JSON.stringify({ customerPhone })
+            body: { customerPhone }
         });
 
-        const data = await response.json();
-
-        if (!response.ok) {
-            throw new Error(
-                data.message || "Unable to create payment order."
-            );
-        }
-
-        // Open Cashfree checkout
-        const result = await cashfree.checkout({
-            paymentSessionId: data.paymentSessionId,
+        await Cashfree({ mode: "sandbox" }).checkout({
+            paymentSessionId: order.paymentSessionId,
             redirectTarget: "_self"
         });
-
-        console.log("Cashfree checkout result:", result);
-
     } catch (error) {
-        console.error("Payment error:", error);
-
-        premiumMessage.textContent =
-            error.message || "Unable to start payment.";
-
-        premiumButton.disabled = false;
-        premiumButton.textContent = "Buy Premium Membership – ₹99";
+        showMessage(message, error.message || "Unable to start payment.", true);
+    } finally {
+        button.disabled = false;
+        button.textContent = BUY_LABEL;
     }
 });

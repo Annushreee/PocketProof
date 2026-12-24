@@ -1,73 +1,49 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Premium Membership | PocketProof</title>
-    <link rel="stylesheet" href="css/style.css">
+    <title>Premium | PocketProof</title>
+    <link rel="icon" href="/img/logo.svg">
+    <link rel="stylesheet" href="/css/style.css">
 </head>
-<body>
+<body data-page="insights">
 
-    <header class="navbar">
-        <div class="logo">PocketProof</div>
+    <div class="app">
+        <main class="page">
+            <section class="note pitch">
+                <div>
+                    <h1>See where your money goes.</h1>
+                    <p>Premium turns the entries you already make into charts, a ledger and reports you can download.</p>
+                </div>
 
-        <nav>
-            <a href="home.html">Home</a>
-            <a href="expenses.html">Expenses</a>
-            <a href="premium.html" class="active">Premium Membership</a>
-        </nav>
+                <div class="panel">
+                    <div class="price">₹99</div>
+                    <p class="muted">One payment. No subscription.</p>
+                    <form id="premium-form">
+                        <div class="field">
+                            <label for="customer-phone">Mobile number <small>for the payment</small></label>
+                            <input type="tel" id="customer-phone" inputmode="numeric" autocomplete="tel-national" placeholder="10 digits" pattern="[6-9][0-9]{9}" maxlength="10" required>
+                        </div>
+                        <button type="submit" class="button marigold wide" id="premium-button">Pay ₹99</button>
+                    </form>
+                    <p id="premium-message" class="message" role="status" hidden></p>
+                    <a class="button wide" id="open-insights" href="/premium-dashboard.html" hidden>Open Insights</a>
+                </div>
+            </section>
 
-        <button id="logout-button">Logout</button>
-    </header>
+            <ul class="benefits">
+                <li><i data-icon="insights"></i><h3>Savings by month</h3><p>Income beside spending for the last six months.</p></li>
+                <li><i data-icon="pie"></i><h3>Spending by category</h3><p>Which categories take the biggest share.</p></li>
+                <li><i data-icon="ledger"></i><h3>Daily ledger</h3><p>Every entry in date order, with totals for each day.</p></li>
+                <li><i data-icon="download"></i><h3>CSV reports</h3><p>Download your records and open them in any spreadsheet.</p></li>
+                <li><i data-icon="trophy"></i><h3>Leaderboard</h3><p>Compare this month's spending with other Premium members.</p></li>
+            </ul>
+        </main>
+    </div>
 
-    <main class="premium-container">
-
-        <section class="premium-card">
-            <p class="premium-label">POCKETPROOF PREMIUM</p>
-
-            <h1>Take control of your finances.</h1>
-
-            <p class="premium-description">
-                Upgrade your PocketProof experience with Premium Membership.
-            </p>
-
-            <div class="premium-price">
-                <span>₹99</span>
-                <small>One-time payment</small>
-            </div>
-
-            <div class="premium-benefits">
-                <h3>Premium Membership Benefits</h3>
-                <ul>
-                    <li>Advanced expense insights</li>
-                    <li>Better financial tracking</li>
-                    <li>Detailed spending analysis</li>
-                    <li>Premium account access</li>
-                </ul>
-            </div>
-
-            <form id="premium-form">
-                <label for="customer-phone">Mobile Number</label>
-                <input
-                    type="tel"
-                    id="customer-phone"
-                    placeholder="Enter your 10-digit mobile number"
-                    pattern="[6-9][0-9]{9}"
-                    maxlength="10"
-                    required
-                >
-
-                <button type="submit" id="premium-button">
-                    Buy Premium Membership – ₹99
-                </button>
-
-                <p id="premium-message"></p>
-            </form>
-        </section>
-
-    </main>
     <script src="https://sdk.cashfree.com/js/v3/cashfree.js"></script>
-    <script src="js/premium.js"></script>
+    <script src="/js/app.js"></script>
+    <script src="/js/premium.js"></script>
 </body>
 </html>

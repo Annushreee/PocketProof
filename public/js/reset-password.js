@@ -1,18 +1,10 @@
-
 const resetForm = document.getElementById("reset-password-form");
 const resetMessage = document.getElementById("reset-message");
+const loginLink = document.getElementById("login-link");
 
-// Extract UUID from the URL
-const pathParts = window.location.pathname.split("/");
-const requestId = pathParts[pathParts.length - 1];
+// The link in the email ends with the request ID
+const requestId = window.location.pathname.split("/").pop();
 
-function showResetMessage(message, isError = false) {
-    resetMessage.textContent = message;
-    resetMessage.style.color = isError ? "red" : "green";
-    resetMessage.hidden = false;
-}
-
-// Submit new password
 resetForm.addEventListener("submit", async (event) => {
     event.preventDefault();
 
@@ -20,27 +12,21 @@ resetForm.addEventListener("submit", async (event) => {
     const confirmPassword = document.getElementById("confirm-new-password").value;
 
     if (password !== confirmPassword) {
-        showResetMessage("Passwords do not match.", true);
+        showMessage(resetMessage, "Passwords do not match.", true);
         return;
     }
 
     try {
-        const response = await axios.post("/password/resetpassword", {
-            requestId,
-            password
+        const result = await api("/password/resetpassword", {
+            method: "POST",
+            signIn: false,
+            body: { requestId, password }
         });
 
-        showResetMessage(
-            response.data.message || "Password updated successfully!"
-        );
-
-        resetForm.reset();
-
+        resetForm.hidden = true;
+        loginLink.hidden = false;
+        showMessage(resetMessage, result.message || "Password updated.");
     } catch (error) {
-        showResetMessage(
-            error.response?.data?.message ||
-            "Unable to update password. Please try again.",
-            true
-        );
+        showMessage(resetMessage, error.message, true);
     }
 });
