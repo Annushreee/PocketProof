@@ -69,7 +69,7 @@ router.post("/register", async (req, res) => {
 
         if (
             password.length < 8 ||
-            Buffer.byteLength(password, "utf8") > 72
+            Buffer.byteLength(password, "utf8") > 72 //checks whether a password string takes up more than 72 bytes 
         ) {
             return res.status(400).json({
                 message: "Password must be at least 8 characters."
@@ -161,7 +161,7 @@ router.post("/login", async (req, res) => {
             });
         }
 
-        const passwordMatches = await bcrypt.compare(
+        const passwordMatches = await bcrypt.compare( //compare
             password,
             users[0].password_hash
         );

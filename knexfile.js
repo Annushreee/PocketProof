@@ -1,4 +1,4 @@
-
+// is used to configure the database connection settings for different environments (development, production, etc.). In this case, it is set up for a MySQL database using the mysql2 client. The connection details such as host, port, user, password, and database name are retrieved from environment variables defined in the .env file. The migrations directory and table name for tracking migrations are also specified.
 require("dotenv").config();
 
 module.exports = {
